@@ -262,7 +262,7 @@ function weekly(){
   const spr=base.filter(r=>r.kind==='spread'&&r.max_loss<=S.wloss).sort((a,b)=>(b.p_worthless-b.breakeven_win)-(a.p_worthless-a.breakeven_win)||b.credit-a.credit);
   const exp=D.weekly[0]?.expiry;
   const head=`<div class="ctl">${ctl('pf','Portfolio size (USD)',S.pf,1000)}${ctl('wcash','Cash free this week (USD)',S.wcash,500)}${ctl('wloss','Max loss per spread (USD)',S.wloss,50)}${ctl('minP','Min chance worthless',S.minP,0.01,0.5)}${ctl('minTA','Min TA score (of 7)',S.minTA,1)}
-    ${ck('trend','Uptrend only',S.trend)}${ck('earn','Skip earnings before expiry',S.earn)}${ck('live','Live bid/ask only',S.live)}${ck('spreads','Show spreads even if cash fits',S.spreads)}</div>
+    ${ck('trend','Uptrend only',S.trend)}${ck('earn','Skip earnings before expiry',S.earn)}${ck('live','Live bid/ask only',S.live)}${ck('wl','My watchlist only',S.wl)}${ck('spreads','Show spreads even if cash fits',S.spreads)}</div>
     <p class="note"><span class="mode">${useSpreads?'Credit spreads':'Cash-secured puts'}</span> ${useSpreads?(csp.length?'You chose spreads.':'Your cash covers no qualifying put, so these are put credit spreads.'):'Your cash covers at least one qualifying put.'} Expiry ${esc(exp)}. Every strike sits below the expected move to Friday.</p>${kelvinNote()}`;
   if(!useSpreads) return head+table('weekly-csp',PUT_COLS,csp)+putNotes;
   return head+table('weekly-spread',[
@@ -281,8 +281,12 @@ function weekly(){
 
 function ta(){
   const names=Object.keys(D.stocks[0]?.checks||{});
-  const rows=[...D.stocks].sort((a,b)=>b.ta_score-a.ta_score);
-  return `<p class="note">The 7 TA checks on the daily chart for every scanned stock. Dots, left to right: ${names.map((n,i)=>`${i+1} ${esc(n)}`).join(' · ')}. <button class="lnk" data-rules>What each rule means</button></p>`+
+  const q=(S.taQ||'').toUpperCase();
+  let rows=[...D.stocks].filter(s=>!S.wl||s.watchlist).sort((a,b)=>b.ta_score-a.ta_score);
+  if(q) rows=D.stocks.filter(s=>s.ticker===q);
+  const form=`<datalist id="talist">${D.stocks.map(s=>`<option value="${esc(s.ticker)}">`).join('')}</datalist><form id="taf" class="ctl"><label for="taQ">Look up a stock<input id="taQ" type="text" list="talist" placeholder="e.g. NVDA" autocomplete="off" value="${esc(q)}" style="text-transform:uppercase"></label><button type="submit" class="go">Check</button>${q?'<button type="button" class="go" id="taClear" style="background:var(--chip);color:var(--ink)">Show all</button>':''}${ck('wl','My watchlist only',S.wl)}</form>`;
+  if(q&&!rows.length) return form+`<div class="scroll"><div class="empty">${esc(q)} isn't in the scan. It covers the S&amp;P 500, your watchlist and SPY, QQQ, IWM. To add a stock, tell Claude and it goes into the next daily scan.</div></div>`;
+  return form+`<p class="note">The 7 TA checks on the daily chart for every scanned stock. Dots, left to right: ${names.map((n,i)=>`${i+1} ${esc(n)}`).join(' · ')}. <button class="lnk" data-rules>What each rule means</button></p>`+
    table('ta',[
     ['Stock',s=>s.ticker,s=>td(tkCell(s))],
     ['Score',s=>s.ta_score,taCell],
@@ -303,6 +307,8 @@ function render(){
   $('#main').innerHTML=({monthly,calls,weekly,ta})[S.tab]()+`<details><summary>How this works</summary><p class="note">Scans ${D.stocks.length} stocks: the S&amp;P 500, your Hyper Growth watchlist (starred) and SPY, QQQ, IWM. It runs automatically after every US close (about 6:15am Singapore time, Tue–Sat). Prices are Yahoo's, about 15 minutes delayed. Weekly trades only show stocks that list options expiring this Friday. Your inputs are saved in this browser only.</p></details>`;
 }
 
+document.addEventListener('submit',e=>{if(e.target.id!=='taf')return;e.preventDefault();S.taQ=$('#taQ').value.trim().toUpperCase();save();render()});
+document.addEventListener('click',e=>{if(e.target.id!=='taClear')return;S.taQ='';save();render()});
 document.addEventListener('submit',e=>{if(e.target.id!=='ccf')return;e.preventDefault();S.ccT=$('#ccT').value.trim().toUpperCase();S.ccCost=Number($('#ccCost').value)||0;save();render()});
 document.addEventListener('input',e=>{const id=e.target.id;if(!(id in S)||id==='ccT'||id==='ccCost')return;S[id]=e.target.type==='checkbox'?e.target.checked:e.target.tagName==='SELECT'?e.target.value:e.target.value===''?null:Number(e.target.value);save();clearTimeout(window.__t);window.__t=setTimeout(()=>{const f=document.activeElement?.id;render();if(f&&f!==id)return;const el=document.getElementById(id);if(el&&el.type==='number'){el.focus();}},350)});
 document.addEventListener('click',e=>{const sb=e.target.closest('[data-sort]');if(sb){const [id,i]=sb.dataset.sort.split(':'),n=+i,k=SK[id];SK[id]=k&&k.i===n?{i:n,dir:-k.dir}:{i:n,dir:-1};save();render();return}});
