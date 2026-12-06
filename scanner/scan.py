@@ -4,17 +4,19 @@ Pulls delayed Yahoo data, applies Kelvin's TA checklist on the daily chart,
 then prices monthly cash-secured puts, covered calls and weekly put spreads.
 Writes one JSON file the dashboard page reads.  Research shortlist only.
 """
-import json, math, sys, datetime as dt
+import csv, io, json, math, sys, time, urllib.request, datetime as dt
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import numpy as np, pandas as pd, yfinance as yf
 from scipy.stats import norm
 
 R = 0.04                       # risk-free rate used in the probability maths
 OUT = sys.argv[1] if len(sys.argv) > 1 else "scan.json"
+SP500_CSV = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
 
 WATCHLIST = ["NVDA","GOOGL","COIN","PLTR","INTC","TSLA","MU","MRVL","SITM","NIO","NET","DDOG",
              "AMD","U","RIVN","AMZN","CRWD","CRWV","MRNA","SE","MARA","META","PAR","NFLX","MSTR",
              "XYZ","COST","ZM","AAPL","LLY","GME"]
-EXTRA = ["MSFT","JPM","V","KO","WMT","SPY","QQQ","IWM"]      # test-only additions
+EXTRA = ["SPY","QQQ","IWM"]                                  # index ETFs on top of the S&P 500
 UNIVERSE = WATCHLIST + EXTRA
 
 
@@ -113,119 +115,132 @@ def pick_expiry(exps, today, lo, hi):
     return out
 
 
+def sp500():
+    raw = urllib.request.urlopen(SP500_CSV, timeout=30).read().decode()
+    return [r["Symbol"].replace(".", "-") for r in csv.DictReader(io.StringIO(raw))]
+
+
+def download(names, period):
+    """Daily bars in chunks of 100 (one big request trips Yahoo)."""
+    out = {}
+    for i in range(0, len(names), 100):
+        chunk = names[i:i + 100]
+        h = yf.download(chunk, period=period, interval="1d", group_by="ticker", auto_adjust=False,
+                        progress=False, threads=False)
+        for t in chunk:
+            try:
+                d = h[t].dropna()
+                if len(d): out[t] = d
+            except Exception: pass
+    return out
+
+
+def scan_one(t, df, today):
+    """One stock: TA + monthly cash-secured puts + this Friday's puts and put spreads.
+    Rows carry only strike-level fields; the page joins stock-level fields (TA, support, watchlist) by ticker."""
+    ta = ta_checklist(df)
+    tk = yf.Ticker(t)
+    earn = exdiv = None
+    try:
+        cal = tk.calendar or {}
+        ed = cal.get("Earnings Date"); earn = str(ed[0]) if ed else None
+        xd = cal.get("Ex-Dividend Date"); exdiv = str(xd) if xd else None
+    except Exception: pass
+    exps = list(tk.options or [])
+    S = ta["price"]; ivs = []; monthly = []; weekly = []
+    num = lambda x: 0 if x is None or pd.isna(x) else int(x)
+
+    def puts(expiry, dte):
+        ch = tk.option_chain(expiry); T = max(dte, 0.5) / 365; rows = []
+        for _, r in ch.puts.iterrows():
+            K = float(r["strike"]); iv = float(r.get("impliedVolatility") or 0)
+            px, spr, live = mid(r)
+            if px <= 0.04: continue
+            st = bs_put_stats(S, K, T, iv)
+            if not st: continue
+            rows.append(dict(K=K, iv=iv, px=px, live=live, oi=num(r.get("openInterest")), **st))
+        return rows
+
+    earn_before = lambda exp: bool(earn and today.isoformat() <= earn[:10] <= exp)
+    below_sup = lambda K: bool(ta["support"] and K <= ta["support"])
+
+    # monthly cash-secured puts: 25-50 DTE, P(worthless) 0.65-0.92, strike below price
+    for exp, dte in pick_expiry(exps, today, 25, 50)[:1]:
+        rows = puts(exp, dte)
+        m_iv = np.median([r["iv"] for r in rows if abs(r["K"] - S) / S < 0.05]) if rows else None
+        em = round(S * m_iv * math.sqrt(dte / 365), 2) if m_iv else None
+        ivs += [r["iv"] for r in rows]
+        for r in rows:
+            if r["K"] < S and 0.65 <= r["p_worthless"] <= 0.92 and r["oi"] >= 50:
+                monthly.append(dict(ticker=t, expiry=exp, dte=dte, strike=r["K"], premium=round(r["px"], 2),
+                    credit=round(r["px"] * 100), capital=round(r["K"] * 100),
+                    ret=round(r["px"] / r["K"], 4), ann=round(r["px"] / r["K"] * 365 / dte, 4),
+                    cushion=round((S - r["K"]) / S, 4), exp_move=em, delta=round(r["delta"], 3),
+                    p_worthless=round(r["p_worthless"], 3), iv=round(r["iv"], 3), live_quote=r["live"],
+                    below_support=below_sup(r["K"]), earnings_before=earn_before(exp)))
+
+    # weekly: this Friday (1-7 DTE). Only strikes below the expected move to Friday are kept.
+    fridays = [e for e in exps if dt.date.fromisoformat(e).weekday() == 4]
+    for exp, dte in pick_expiry(fridays, today, 1, 7)[:1]:
+        rows = sorted(puts(exp, dte), key=lambda r: r["K"])
+        ivs += [r["iv"] for r in rows]
+        atm_iv = np.median([r["iv"] for r in rows if abs(r["K"] - S) / S < 0.05]) if rows else None
+        em = S * atm_iv * math.sqrt(max(dte, 0.5) / 365) if atm_iv else None
+        if not em: continue
+        for i, r in enumerate(rows):
+            if not (r["K"] <= S - em and r["p_worthless"] >= 0.70 and r["oi"] >= 100): continue
+            base = dict(ticker=t, expiry=exp, dte=dte, strike=r["K"], p_worthless=round(r["p_worthless"], 3),
+                        delta=round(r["delta"], 3), iv=round(r["iv"], 3), exp_move=round(em, 2),
+                        below_support=below_sup(r["K"]), earnings_before=earn_before(exp), live_quote=r["live"])
+            weekly.append(dict(base, kind="csp", premium=round(r["px"], 2), credit=round(r["px"] * 100),
+                               capital=round(r["K"] * 100), ret=round(r["px"] / r["K"], 4),
+                               cushion=round((S - r["K"]) / S, 4)))
+            for lo in rows[max(0, i - 3):i]:                 # long leg 1-3 strikes lower
+                width = r["K"] - lo["K"]; cr = r["px"] - lo["px"]
+                if width <= 0 or cr <= 0.03: continue
+                weekly.append(dict(base, kind="spread", long_strike=lo["K"], width=width,
+                                   credit=round(cr * 100), premium=round(cr, 2), max_loss=round((width - cr) * 100),
+                                   breakeven_win=round((width - cr) / width, 3),
+                                   ret_on_risk=round(cr / (width - cr), 3)))
+    stock = dict(ticker=t, watchlist=t in WATCHLIST, earnings=earn and earn[:10], ex_div=exdiv and exdiv[:10],
+                 atm_iv=round(float(np.median(ivs)), 3) if ivs else None, **ta)
+    return stock, monthly, weekly
+
+
 def main():
     today = dt.date.today()
-    hist = yf.download(UNIVERSE + ["^VIX", "^VIX3M"], period="2y", interval="1d",
-                       group_by="ticker", auto_adjust=False, progress=False, threads=False)
-    vix = float(hist["^VIX"]["Close"].dropna().iloc[-1]); vix3m = float(hist["^VIX3M"]["Close"].dropna().iloc[-1])
-    vix_hist = hist["^VIX"]["Close"].dropna().iloc[-252:]
-    spy_ta = ta_checklist(hist["SPY"].dropna())
-    weather = dict(vix=round(vix, 2), vix3m=round(vix3m, 2), vix_term="Calm (contango)" if vix < vix3m else "Stressed (backwardation)",
+    names = sorted(set(sp500()) | set(UNIVERSE))
+    print(f"{len(names)} tickers", file=sys.stderr)
+    hist = download(names + ["^VIX", "^VIX3M"], "2y")
+    vix = float(hist["^VIX"]["Close"].iloc[-1]); vix3m = float(hist["^VIX3M"]["Close"].iloc[-1])
+    vix_hist = hist["^VIX"]["Close"].iloc[-252:]
+    spy_ta = ta_checklist(hist["SPY"])
+    weather = dict(vix=round(vix, 2), vix3m=round(vix3m, 2),
                    vix_pct_1y=round(float((vix_hist < vix).mean() * 100)), spy_trend_up=spy_ta["trend_up"], spy_price=spy_ta["price"])
 
-    stocks, monthly, calls, weekly = [], [], [], []
-    for t in UNIVERSE:
-        try:
-            df = hist[t].dropna()
-            if len(df) < 210: continue
-            ta = ta_checklist(df)
-            tk = yf.Ticker(t)
-            earn = exdiv = None
-            try:
-                cal = tk.calendar or {}
-                ed = cal.get("Earnings Date"); earn = str(ed[0]) if ed else None
-                xd = cal.get("Ex-Dividend Date"); exdiv = str(xd) if xd else None
-            except Exception: pass
-            exps = list(tk.options or [])
-            stock = dict(ticker=t, watchlist=t in WATCHLIST, earnings=earn, ex_div=exdiv, **ta)
-            S = ta["price"]; ivs = []
+    stocks, monthly, weekly, failed = [], [], [], []
+    todo = [t for t in names if t in hist and len(hist[t]) >= 210]
 
-            def scan(expiry, dte, kind):
-                ch = tk.option_chain(expiry)
-                T = max(dte, 0.5) / 365
-                tbl = ch.puts if kind != "call" else ch.calls
-                rows = []
-                for _, r in tbl.iterrows():
-                    K = float(r["strike"]); iv = float(r.get("impliedVolatility") or 0)
-                    px, spr, live = mid(r)
-                    if px <= 0.04: continue
-                    st = (bs_call_stats if kind == "call" else bs_put_stats)(S, K, T, iv)
-                    if not st: continue
-                    num = lambda x: 0 if x is None or pd.isna(x) else int(x)
-                    rows.append(dict(K=K, iv=iv, px=px, spr=spr, live=live, oi=num(r.get("openInterest")),
-                                     vol=num(r.get("volume")), **st))
-                return rows
+    def collect(res):
+        s, m, w = res; stocks.append(s); monthly.extend(m); weekly.extend(w)
 
-            earn_before = lambda exp: bool(earn and today.isoformat() <= earn[:10] <= exp)
+    with ThreadPoolExecutor(6) as pool:
+        futs = {pool.submit(scan_one, t, hist[t], today): t for t in todo}
+        for f in as_completed(futs):
+            try: collect(f.result())
+            except Exception: failed.append(futs[f])
+    for t in failed:                                   # one slow retry for anything that tripped
+        try: time.sleep(0.5); collect(scan_one(t, hist[t], today))
+        except Exception as e: print("skip", t, repr(e)[:120], file=sys.stderr)
+    stocks.sort(key=lambda s: s["ticker"])
 
-            # monthly cash-secured puts: 25-50 DTE, P(worthless) 0.65-0.92, strike below price
-            for exp, dte in pick_expiry(exps, today, 25, 50)[:1]:
-                prows = scan(exp, dte, "put")
-                m_iv = np.median([r["iv"] for r in prows if abs(r["K"] - S) / S < 0.05]) if prows else None
-                m_em = round(S * m_iv * math.sqrt(dte / 365), 2) if m_iv else None
-                for r in prows:
-                    ivs.append(r["iv"])
-                    if r["K"] < S and 0.65 <= r["p_worthless"] <= 0.92 and r["oi"] >= 50:
-                        cap = r["K"] * 100
-                        monthly.append(dict(ticker=t, watchlist=t in WATCHLIST, expiry=exp, dte=dte, strike=r["K"], price=S,
-                            premium=round(r["px"], 2), credit=round(r["px"] * 100), capital=round(cap),
-                            ret=round(r["px"] / r["K"], 4), ann=round(r["px"] / r["K"] * 365 / dte, 4),
-                            cushion=round((S - r["K"]) / S, 4), breakeven=round(r["K"] - r["px"], 2), exp_move=m_em,
-                            delta=round(r["delta"], 3), p_worthless=round(r["p_worthless"], 3), iv=round(r["iv"], 3),
-                            iv_vs_rv=round(r["iv"] / ta["rv20"], 2) if ta["rv20"] else None,
-                            spread_pct=r["spr"] and round(r["spr"], 3), live_quote=r["live"], oi=r["oi"],
-                            below_support=bool(ta["support"] and r["K"] <= ta["support"]),
-                            earnings_before=earn_before(exp), ta_score=ta["ta_score"], trend_up=ta["trend_up"],
-                            double_top=ta["double_top"], support=ta["support"]))
-                # covered calls for every scanned stock; the page filters by the ticker + cost he types in
-                if True:
-                    for r in scan(exp, dte, "call"):
-                        if r["K"] > S and r["p_worthless"] >= 0.60 and r["oi"] >= 10:
-                            calls.append(dict(ticker=t, expiry=exp, dte=dte, strike=r["K"], price=S, exp_move=m_em,
-                                premium=round(r["px"], 2), credit=round(r["px"] * 100), ret=round(r["px"] / S, 4),
-                                ann=round(r["px"] / S * 365 / dte, 4),
-                                at_resistance=bool(ta["resistance"] and r["K"] >= ta["resistance"]),
-                                delta=round(r["delta"], 3), p_worthless=round(r["p_worthless"], 3), iv=round(r["iv"], 3),
-                                oi=r["oi"], spread_pct=r["spr"] and round(r["spr"], 3), live_quote=r["live"],
-                                ex_div=exdiv, earnings_before=earn_before(exp), resistance=ta["resistance"]))
+    out = dict(generated=dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"),
+               data_note="Yahoo Finance, ~15 min delayed; weekend runs use Friday's closing quotes",
+               weather=weather, stocks=stocks, monthly=monthly, weekly=weekly)
+    json.dump(out, open(OUT, "w"), separators=(",", ":"),
+              default=lambda o: None if (isinstance(o, float) and math.isnan(o)) else str(o))
+    print(f"stocks={len(stocks)} monthly={len(monthly)} weekly={len(weekly)} retried={len(failed)}", file=sys.stderr)
 
-            # weekly: nearest expiry 1-7 DTE -> cash-secured put rows + put credit spreads
-            fridays = [e for e in exps if dt.date.fromisoformat(e).weekday() == 4]
-            for exp, dte in pick_expiry(fridays, today, 1, 7)[:1]:
-                rows = sorted(scan(exp, dte, "put"), key=lambda r: r["K"])
-                ivs += [r["iv"] for r in rows]
-                atm_iv = np.median([r["iv"] for r in rows if abs(r["K"] - S) / S < 0.05]) if rows else None
-                em = S * atm_iv * math.sqrt(max(dte, 0.5) / 365) if atm_iv else None
-                for i, r in enumerate(rows):
-                    if not (r["K"] < S and r["p_worthless"] >= 0.70 and r["oi"] >= 100): continue
-                    below_em = bool(em and r["K"] <= S - em)
-                    base = dict(ticker=t, watchlist=t in WATCHLIST, expiry=exp, dte=dte, strike=r["K"], price=S,
-                                p_worthless=round(r["p_worthless"], 3), delta=round(r["delta"], 3), iv=round(r["iv"], 3),
-                                exp_move=em and round(em, 2), below_exp_move=below_em,
-                                below_support=bool(ta["support"] and r["K"] <= ta["support"]),
-                                earnings_before=earn_before(exp), ta_score=ta["ta_score"], trend_up=ta["trend_up"],
-                                double_top=ta["double_top"], live_quote=r["live"], oi=r["oi"],
-                                spread_pct=r["spr"] and round(r["spr"], 3))
-                    weekly.append(dict(base, kind="csp", premium=round(r["px"], 2), credit=round(r["px"] * 100),
-                                       capital=round(r["K"] * 100), ret=round(r["px"] / r["K"], 4),
-                                       cushion=round((S - r["K"]) / S, 4)))
-                    for lo in rows[max(0, i - 5):i]:                 # long leg 1-5 strikes lower
-                        width = r["K"] - lo["K"]; cr = r["px"] - lo["px"]
-                        if width <= 0 or cr <= 0.03: continue
-                        weekly.append(dict(base, kind="spread", long_strike=lo["K"], width=width,
-                                           credit=round(cr * 100), premium=round(cr, 2), max_loss=round((width - cr) * 100),
-                                           breakeven_win=round((width - cr) / width, 3),
-                                           ret_on_risk=round(cr / (width - cr), 3)))
-            stock["atm_iv"] = round(float(np.median(ivs)), 3) if ivs else None
-            stocks.append(stock)
-            print("ok", t, file=sys.stderr)
-        except Exception as e:
-            print("skip", t, repr(e)[:120], file=sys.stderr)
-
-    out = dict(generated=dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"), data_note="Yahoo Finance, ~15 min delayed; weekend runs use Friday's closing quotes",
-               weather=weather, stocks=stocks, monthly=monthly, calls=calls, weekly=weekly)
-    json.dump(out, open(OUT, "w"), default=lambda o: None if (isinstance(o, float) and math.isnan(o)) else str(o))
-    print(f"stocks={len(stocks)} monthly={len(monthly)} calls={len(calls)} weekly={len(weekly)}", file=sys.stderr)
 
 if __name__ == "__main__":
     main()

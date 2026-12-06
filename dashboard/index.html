@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wheel Desk</title>
+<title>Options Screener</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -88,7 +88,7 @@ dialog::backdrop{background:rgba(10,16,32,.6)}
 <body>
 <header class="band top">
   <button class="rulesbtn" data-rules>Portfolio Rules</button>
-  <h1>Wheel Desk</h1>
+  <h1>Options Screener</h1>
   <p id="sub">Loading the latest scan…</p>
   <div class="wx" id="wx"></div>
 </header>
@@ -256,9 +256,7 @@ function calls(){
 }
 
 function weekly(){
-  const stk=Object.fromEntries(D.stocks.map(s=>[s.ticker,s]));
-  const base=D.weekly.filter(r=>common(r)&&r.below_exp_move).map(r=>{const s=stk[r.ticker]||{};return {...r,
-    ann:r.ret!=null?r.ret*365/Math.max(r.dte,1):null, support:s.support??null, iv_vs_rv:s.rv20?r.iv/s.rv20:null}});
+  const base=D.weekly.filter(r=>common(r)).map(r=>({...r,ann:r.ret!=null?r.ret*365/Math.max(r.dte,1):null}));
   const csp=base.filter(r=>r.kind==='csp'&&r.capital<=S.wcash).sort(sorter());
   const useSpreads=S.spreads||!csp.length;
   const spr=base.filter(r=>r.kind==='spread'&&r.max_loss<=S.wloss).sort((a,b)=>(b.p_worthless-b.breakeven_win)-(a.p_worthless-a.breakeven_win)||b.credit-a.credit);
@@ -302,7 +300,7 @@ function ta(){
 function render(){
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===S.tab));
   if(!D) return;
-  $('#main').innerHTML=({monthly,calls,weekly,ta})[S.tab]()+`<details><summary>How this test version works</summary><p class="note">Scanned ${D.stocks.length} stocks: your Hyper Growth watchlist (minus TMI, ANT, INFQ; SQ swapped for XYZ) plus MSFT, JPM, V, KO, WMT, SPY, QQQ, IWM. The Covered calls tab already covers the S&P 500 plus your watchlist. The full version scans the S&P 500 and Nasdaq-100 for the monthly wheel and Cboe's weekly-options list for Friday trades, on a schedule. Your inputs are saved in this browser only.</p></details>`;
+  $('#main').innerHTML=({monthly,calls,weekly,ta})[S.tab]()+`<details><summary>How this works</summary><p class="note">Scans ${D.stocks.length} stocks: the S&amp;P 500, your Hyper Growth watchlist (starred) and SPY, QQQ, IWM. It runs automatically after every US close (about 6:15am Singapore time, Tue–Sat). Prices are Yahoo's, about 15 minutes delayed. Weekly trades only show stocks that list options expiring this Friday. Your inputs are saved in this browser only.</p></details>`;
 }
 
 document.addEventListener('submit',e=>{if(e.target.id!=='ccf')return;e.preventDefault();S.ccT=$('#ccT').value.trim().toUpperCase();S.ccCost=Number($('#ccCost').value)||0;save();render()});
@@ -312,7 +310,12 @@ document.addEventListener('change',e=>{if(e.target.id==='sort'){delete SK.monthl
 document.addEventListener('click',e=>{if(e.target.closest('[data-rules]')){const d=$('#rules');d.showModal?d.showModal():d.setAttribute('open','')}if(e.target.id==='rules-x'||e.target.id==='rules'){$('#rules').close()}});
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.tab=b.dataset.t;save();render()});
 
-fetch('scan.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;weather();render()}).catch(()=>{$('#sub').textContent='Could not load scan.json.'});
+fetch('scan.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{
+  // rows carry only strike-level fields; join the stock-level ones (price, TA, support, watchlist) by ticker
+  const stk=Object.fromEntries(d.stocks.map(s=>[s.ticker,s]));
+  const join=r=>{const s=stk[r.ticker]||{};return Object.assign(r,{price:r.price??s.price,watchlist:s.watchlist,ta_score:s.ta_score,trend_up:s.trend_up,
+    double_top:s.double_top,support:s.support,iv_vs_rv:s.rv20?r.iv/s.rv20:null})};
+  d.monthly.forEach(join); d.weekly.forEach(join); D=d; weather(); render()}).catch(()=>{$('#sub').textContent='Could not load scan.json.'});
 }
 </script>
 </body>
