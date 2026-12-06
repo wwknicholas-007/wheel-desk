@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wheel Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a trading desk sheet, dense and calm
+   IDEA the Sunday order ticket: filters on the left edge, a ranked tape of contracts
+   PICTURE the live shortlist table itself, with a cash meter and market weather strip above
+   COLOUR Nicholas's brand: navy #14213D field, pearl #F6F5F1 ground, gold #C9A227 for what passes, teal for support
+   TYPE Geist 600 titles + Geist body, tabular numbers in columns
+   LAYOUT navy band with title + weather; tabs; controls row; table. Phone: stacked controls, table scrolls sideways */
+:root{color-scheme:light dark;--bg:light-dark(#F6F5F1,#0d1528);--card:light-dark(#ffffff,#141f38);--ink:light-dark(#14213D,#eef0f5);--mute:light-dark(#5b6478,#9aa3b8);--line:light-dark(#dcdbd4,#26324f);--navy:#14213D;--gold:#C9A227;--teal:light-dark(#0f7c77,#3cc4bc);--red:light-dark(#b3261e,#ff7b72);--chip:light-dark(#eeece4,#1b2846)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.top{background:var(--navy);color:#F6F5F1;position:relative}
+.rulesbtn{position:absolute;top:clamp(16px,3vw,36px);right:max(4vw,16px);font:600 14px Geist,system-ui;min-height:40px;padding:0 16px;border:1px solid var(--gold);border-radius:20px;background:none;color:var(--gold);cursor:pointer}
+.rulesbtn:hover{background:var(--gold);color:#14213D}
+.top h1{padding-right:90px}
+.dlg h3{margin:18px 0 4px;font-size:16px;font-weight:600}
+th .th{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;white-space:nowrap;min-height:28px}
+th .th i{font-style:normal;margin-left:4px;opacity:.6}
+th .th:hover{color:var(--ink)}
+th span[title]{cursor:help}
+.top h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px;font-weight:600}
+.top p{margin:0;color:#c9cfdc;max-width:70ch}
+.wx{display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5em,1fr));gap:10px;margin-top:22px}
+.w{border:1px solid #2c3a5e;border-radius:10px;padding:12px 14px}
+.w b{display:block;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.w span{font-size:13px;color:#c9cfdc}
+.w.ok b{color:var(--gold)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:14px max(4vw,16px) 0;border-bottom:1px solid var(--line)}
+.tabs button{font:inherit;font-weight:600;background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px;color:var(--mute);cursor:pointer;min-height:44px}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--gold)}
+main{padding:18px max(4vw,16px) 40px;max-width:1400px}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.ctl label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
+.ctl label.ck{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;min-height:44px}
+.ctl input[type=number],.ctl input[type=text],.ctl select{font:16px Geist,system-ui;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:9em}
+.ctl .go{font:600 15px Geist,system-ui;min-height:44px;padding:0 18px;border:0;border-radius:8px;background:var(--gold);color:var(--navy,#14213D);cursor:pointer}
+.ctl input[type=checkbox]{width:20px;height:20px;accent-color:var(--gold)}
+.meter{margin:14px 0 6px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:14px}
+.bar{flex:1 1 220px;height:10px;background:var(--chip);border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--gold)}
+.note{font-size:13px;color:var(--mute);margin:8px 0}
+.mode{display:inline-block;font-weight:600;padding:3px 10px;border-radius:20px;background:var(--gold);color:#14213D;font-size:13px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:12.5px;color:var(--mute);font-weight:500;position:sticky;top:0;background:var(--card)}
+th:first-child,td:first-child{text-align:left}
+td{font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+.tk{font-weight:600}
+.star{color:var(--gold)}
+.chip{display:inline-block;font-size:12px;padding:1px 7px;border-radius:10px;background:var(--chip);margin-left:4px}
+.chip.bad{color:var(--red)}
+.chip.good{color:var(--teal)}
+.sc{display:inline-block;min-width:2.4em;text-align:center;border-radius:6px;padding:1px 6px;font-weight:600}
+.sc.hi{background:var(--gold);color:#14213D}
+.sc.md{background:var(--chip)}
+.sc.lo{background:var(--chip);color:var(--red)}
+.red{color:var(--red);font-weight:600}
+.dots i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-left:3px;background:var(--line)}
+.dots i.y{background:var(--teal)}
+.empty{padding:28px;text-align:center;color:var(--mute)}
+details{margin-top:24px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+summary{cursor:pointer;font-weight:600}
+.lnk{font:inherit;font-size:13px;background:none;border:0;padding:6px 0;color:var(--teal);text-decoration:underline;cursor:pointer;min-height:32px}
+.lnk.lt{display:block;color:var(--gold)}
+dialog{border:0;border-radius:14px;padding:0;max-width:min(560px,calc(100vw - 32px));background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(10,16,32,.6)}
+.dlg{padding:20px 22px}
+.dlg h2{margin:0 0 4px;font-size:22px;font-weight:600}
+.dlg ol{padding-left:1.3em;margin:12px 0}
+.dlg li{margin-bottom:10px}
+.dlg li b{display:block}
+.dlg button{font:inherit;font-weight:600;background:var(--gold);color:#14213D;border:0;border-radius:8px;padding:10px 18px;min-height:44px;cursor:pointer}
+@media(max-width:600px){.ctl input[type=number],.ctl input[type=text],.ctl select{width:7.5em}th,td{padding:7px 6px}table{font-size:13px}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <button class="rulesbtn" data-rules>Portfolio Rules</button>
+  <h1>Wheel Desk</h1>
+  <p id="sub">Loading the latest scan…</p>
+  <div class="wx" id="wx"></div>
+</header>
+<nav class="tabs" role="tablist" id="tabs">
+  <button role="tab" data-t="monthly" aria-selected="true">Monthly puts</button>
+  <button role="tab" data-t="calls" aria-selected="false">Covered calls</button>
+  <button role="tab" data-t="weekly" aria-selected="false">Weekly (Friday)</button>
+  <button role="tab" data-t="ta" aria-selected="false">TA checklist</button>
+</nav>
+<main id="main"></main>
+<dialog id="rules" aria-labelledby="rules-h"><div class="dlg">
+  <h2 id="rules-h">Portfolio Rules</h2>
+  <h3>Risk</h3>
+  <ol>
+    <li><b>Risk no more than 5% per trade</b>The most you can lose on one trade stays under 5% of your portfolio.</li>
+    <li><b>No more than 20% in one trade</b>The cash one trade ties up stays under 20% of your portfolio.</li>
+    <li><b>Exit when support breaks</b>Stops go below support. For a sold put, a daily close below support is the signal to close or roll it.</li>
+    <li><b>Sell calls at resistance, never below your cost</b>Only sell a covered call at a strike you'd be happy to sell your shares at.</li>
+    <li><b>Test before you trust</b>Run a strategy for at least 100 trades before relying on it, and keep a journal.</li>
+  </ol>
+  <h3>The 7 TA checks</h3>
+  <p class="note">Run on the daily chart. A stock scores one point for each check it passes.</p>
+  <ol>
+    <li><b>Trend stack up</b>Price is above the 10 EMA, and 10 EMA &gt; 21 EMA &gt; 50 EMA &gt; 200 SMA.</li>
+    <li><b>At support or in the pullback zone</b>Price is within 4% above a recent swing low, or has pulled back between the 21 and 50 EMA.</li>
+    <li><b>Bullish candle</b>A bullish engulfing or hammer candle in the last 3 days.</li>
+    <li><b>StochRSI crossover + dip</b>The fast line crossed above the slow line from oversold (below 25) in the last 3 days. Settings 3, 3, 14, 14.</li>
+    <li><b>MACD above zero</b>MACD (12, 26, 9) is above the zero line.</li>
+    <li><b>No double top</b>The last two swing highs are not within 3% of each other with price sitting below them.</li>
+    <li><b>Not chasing</b>Price is no more than 2% above its bounce low of the last 5 days.</li>
+  </ol>
+  <p class="note">These are code approximations of how you would draw them by hand. Check the chart before trading.</p>
+  <button id="rules-x">Close</button>
+</div></dialog>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=(v,d=1)=>v==null?'–':(v*100).toFixed(d)+'%';
+const usd=v=>v==null?'–':'$'+Math.round(v).toLocaleString();
+const num=(v,d=2)=>v==null?'–':Number(v).toFixed(d);
+const store={get(k,d){try{const v=localStorage.getItem('wd.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('wd.'+k,JSON.stringify(v))}catch(e){}}};
+const S=Object.assign({tab:'monthly',cash:15650,wcash:15650,wloss:700,minP:0.70,minTA:4,trend:false,earn:true,sup:false,live:true,wl:false,cost:true,sort:'score',spreads:false,pf:null},store.get('state',{}));
+const save=()=>store.set('state',S);
+let D=null;
+
+const scoreCls=n=>n>=5?'hi':n>=4?'md':'lo';
+// portfolio rules: never risk more than 5% of capital on one trade, never put more than 20% of capital into one trade
+const kelvin=r=>{const P=S.pf||0;if(!P)return'';
+  if(r.kind==='spread') return r.max_loss>P*0.05?'<span class="chip bad">risk over 5% of portfolio</span>':'';
+  return r.capital>P*0.2?'<span class="chip bad">over 20% of portfolio</span>':''};
+const kelvinNote=()=>S.pf?`<p class="note">Portfolio rules on ${usd(S.pf)}: put at most <b>${usd(S.pf*0.2)}</b> (20%) into one trade, and risk at most <b>${usd(S.pf*0.05)}</b> (5%) on one trade. Cash-secured puts are checked against the 20% limit; credit spreads against the 5% limit. Trades that break them are flagged in red.</p>`:'<p class="note">Enter your portfolio size to check each trade against the 20% and 5% portfolio rules.</p>';
+const flags=r=>kelvin(r)+(r.earnings_before?'<span class="chip bad">earnings</span>':'')+(r.double_top?'<span class="chip bad">double top</span>':'')+(r.live_quote===false?'<span class="chip bad">stale quote</span>':'')+(r.below_support?'<span class="chip good">below support</span>':'');
+const tkCell=r=>`<span class="tk">${esc(r.ticker)}</span>${r.watchlist?' <span class="star" title="On your watchlist">★</span>':''}`;
+const moves=r=>r.exp_move?(r.price-r.strike)/r.exp_move:null;        // cushion measured in expected moves
+const cushionScore=r=>(r.ann??r.ret??0)*(moves(r)??0);              // return x moves of cushion
+const mv=r=>{const m=moves(r);return m==null?'–':m.toFixed(1)+'×'};
+
+function weather(){
+  const w=D.weather, passing=D.stocks.filter(s=>s.ta_score>=5).length;
+  const calm=w.vix<w.vix3m;
+  const cards=[
+    [w.vix, `VIX, higher than ${w.vix_pct_1y}% of the past year`, w.vix_pct_1y>=60],
+    [calm?'Calm':'Nervous', calm?`Traders expect less turbulence this month than over the next 3 months (VIX ${w.vix} vs ${w.vix3m})`:`Traders expect more turbulence right now than over the next 3 months (VIX ${w.vix} vs ${w.vix3m}). Be careful.`, calm],
+    [w.spy_trend_up?'Up':'Not up', `S&P 500 (SPY ${w.spy_price}) trend stack`, w.spy_trend_up],
+    [passing+' / '+D.stocks.length, 'Stocks passing 5+ of the 7 TA checks', passing>0]];
+  $('#wx').innerHTML=cards.map(([b,s,ok])=>`<div class="w${ok?' ok':''}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  const t=new Date(D.generated);
+  $('#sub').textContent=`Scan from ${t.toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} your time. ${D.data_note}. A research shortlist, not trade advice: check the live price in IBKR before any order.`;
+}
+
+const ctl=(id,label,v,step,min)=>`<label for="${id}">${label}<input type="number" id="${id}" value="${v??''}" step="${step}" min="${min??0}"></label>`;
+const ck=(id,label,v)=>`<label class="ck"><input type="checkbox" id="${id}" ${v?'checked':''}>${label}</label>`;
+const sortSel=`<label for="sort">Rank by<select id="sort">${[['score','Best balance (return vs safety)'],['ann','Annualised return'],['p','Chance worthless'],['ta','TA score']].map(([v,l])=>`<option value="${v}" ${S.sort===v?'selected':''}>${l}</option>`).join('')}</select></label>`;
+const sorter=a=>({score:(x,y)=>cushionScore(y)-cushionScore(x),ann:(x,y)=>(y.ann??y.ret)-(x.ann??x.ret),p:(x,y)=>y.p_worthless-x.p_worthless,ta:(x,y)=>y.ta_score-x.ta_score||cushionScore(y)-cushionScore(x)})[S.sort]||a;
+
+function common(r){
+  return r.p_worthless>=S.minP && (!S.earn||!r.earnings_before) && (!S.trend||r.trend_up) && (r.ta_score??7)>=S.minTA
+    && (!S.sup||r.below_support) && (!S.live||r.live_quote!==false) && (!S.wl||r.watchlist) && !r.double_top;
+}
+// cols: [header, sort value (r=>...), cell html (r=>...), tooltip]. Click a header to sort; click again to flip.
+const SK=S.sk||(S.sk={});
+function table(id,cols,rows,cap=60){
+  if(!rows.length) return '<div class="scroll"><div class="empty">Nothing passes these filters. Loosen one (TA score, chance worthless, support) to see near-misses.</div></div>';
+  const k=SK[id];
+  if(k&&cols[k.i]?.[1]){const f=cols[k.i][1],d=k.dir;rows=[...rows].sort((a,b)=>{const x=f(a),y=f(b);if(x==null)return 1;if(y==null)return -1;return (typeof x==='string'?x.localeCompare(y):x-y)*d})}
+  const th=cols.map(([h,v,,tip],i)=>`<th>${v?`<button class="th" data-sort="${id}:${i}"${tip?` title="${esc(tip)}"`:''}>${h}<i>${k&&k.i===i?(k.dir>0?'▲':'▼'):'↕'}</i></button>`:`<span${tip?` title="${esc(tip)}"`:''}>${h}</span>`}</th>`).join('');
+  return `<div class="scroll"><table><thead><tr>${th}</tr></thead><tbody>${rows.slice(0,cap).map(r=>`<tr>${cols.map(c=>c[2](r)).join('')}</tr>`).join('')}</tbody></table></div>`+(rows.length>cap?`<p class="note">Showing the top ${cap} of ${rows.length}.</p>`:'');
+}
+const td=(s,cls)=>`<td${cls?` class="${cls}"`:''}>${s}</td>`;
+const taCell=r=>td(`<span class="sc ${scoreCls(r.ta_score)}">${r.ta_score}/7</span>`);
+const flagCell=r=>`<td style="text-align:left">${flags(r)}</td>`;
+// one column set for cash-secured puts, used by Monthly and Weekly
+const PUT_COLS=[
+  ['Stock',r=>r.ticker,r=>td(tkCell(r))],
+  ['Expiry',r=>r.dte,r=>td(`${esc(r.expiry)} <span class="chip">${r.dte}d</span>`)],
+  ['Strike',r=>r.strike,r=>td(num(r.strike))],
+  ['Price',r=>r.price,r=>td(num(r.price))],
+  ['Cushion',r=>r.cushion,r=>td(pct(r.cushion)),'How far the stock can fall before it reaches your strike. For the odds of that happening, read Chance worthless.'],
+  ['Premium',r=>r.premium,r=>td(num(r.premium)),'Per share, mid of bid and ask'],
+  ['Credit',r=>r.credit,r=>td(usd(r.credit)),'Cash you receive for one contract (100 shares)'],
+  ['Cash tied up',r=>r.capital,r=>td(usd(r.capital)),'Strike × 100: what you must hold in case you are assigned'],
+  ['Return',r=>r.ret,r=>td(pct(r.ret,2)),'Premium ÷ strike for this one trade'],
+  ['Annualised',r=>r.ann,r=>td(pct(r.ann,0)),'Return scaled to a year, to compare different expiries'],
+  ['Chance worthless',r=>r.p_worthless,r=>td(pct(r.p_worthless,0)),'Model probability the stock finishes above your strike, so you keep the full premium'],
+  ['Delta',r=>r.delta,r=>td(num(r.delta))],
+  ['IV ÷ realised',r=>r.iv_vs_rv,r=>td(r.iv_vs_rv==null?'–':num(r.iv_vs_rv,1)+'×'),'Above 1 means options price in bigger moves than the stock has been making'],
+  ['Support',r=>r.support,r=>td(num(r.support))],
+  ['TA',r=>r.ta_score,taCell,'TA score out of 7'],
+  ['Flags',null,flagCell]];
+const putNotes=`<p class="note">Tap any column header to sort by it; tap again to flip the order. Hover a header for what it means. "Best balance" ranking weighs return against how far the strike sits from the price, measured in the stock's normal moves, so a fair premium far away beats a fat premium right next to the price.</p>`;
+
+function monthly(){
+  const rows=D.monthly.filter(r=>common(r)&&r.capital<=S.cash).sort(sorter());
+  const best=rows[0], used=best?best.capital:0;
+  return `<div class="ctl">${ctl('pf','Portfolio size (USD)',S.pf,1000)}${ctl('cash','Cash for puts (USD)',S.cash,500)}${ctl('minP','Min chance worthless',S.minP,0.01,0.5)}${ctl('minTA','Min TA score (of 7)',S.minTA,1)}${sortSel}
+    ${ck('trend','Uptrend only',S.trend)}${ck('earn','Skip earnings before expiry',S.earn)}${ck('sup','Strike at or below support',S.sup)}${ck('live','Live bid/ask only',S.live)}${ck('wl','My watchlist only',S.wl)}</div>
+    <div class="meter"><span>Top idea would use <b>${usd(used)}</b> of ${usd(S.cash)}</span><span class="bar"><i style="width:${Math.min(100,used/S.cash*100||0)}%"></i></span><span>${rows.length} contracts pass</span></div>${kelvinNote()}
+    ${table('monthly',PUT_COLS,rows)}
+    ${putNotes}`;
+}
+
+let C=null, cLoading=false;
+function loadCalls(){
+  if(C||cLoading) return; cLoading=true;
+  fetch('calls.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{C=d;if(S.tab==='calls')render()}).catch(()=>{C={stocks:[],failed:true};if(S.tab==='calls')render()});
+}
+function callRows(s){
+  return s.rows.map(a=>({ticker:s.t,expiry:s.expiry,dte:s.dte,price:s.price,resistance:s.resistance,ex_div:s.ex_div,earnings_before:s.earnings_before,
+    strike:a[0],premium:a[1],p_worthless:a[2],delta:a[3],iv:a[4],oi:a[5],live_quote:!!a[6],credit:Math.round(a[1]*100),
+    ret:a[1]/s.price,ann:a[1]/s.price*365/s.dte,at_resistance:!!(s.resistance&&a[0]>=s.resistance)}));
+}
+function calls(){
+  const tk=(S.ccT||'').toUpperCase(), cost=Number(S.ccCost)||0;
+  if(!C){loadCalls();return `<div class="scroll"><div class="empty">Loading call options for the S&amp;P 500…</div></div>`}
+  const list=`<datalist id="cclist">${C.stocks.map(s=>`<option value="${esc(s.t)}">`).join('')}</datalist>`;
+  const form=list+`<form id="ccf" class="ctl"><label for="ccT">Stock<input id="ccT" type="text" list="cclist" placeholder="e.g. TSLA" autocomplete="off" value="${esc(tk)}" style="text-transform:uppercase"></label><label for="ccCost">Your cost per share (USD)<input id="ccCost" type="number" step="0.01" min="0" placeholder="e.g. 416.96" value="${cost||''}"></label><button type="submit" class="go">Find strikes</button>${ck('cost','Strike at or above my cost',S.cost)}${ck('earn','Skip earnings before expiry',S.earn)}${ck('live','Live bid/ask only',S.live)}${ctl('minP','Min chance worthless',S.minP,0.01,0.5)}</form>`;
+  if(C.failed) return form+`<div class="scroll"><div class="empty">Couldn't load the covered-call scan (calls.json).</div></div>`;
+  if(!tk) return form+`<p class="note">Type the stock you hold 100 shares of and what you paid per share, then press Find strikes. Covers ${C.stocks.length} stocks: the S&amp;P 500 plus your watchlist, each at its nearest monthly expiry (25–50 days).</p>`;
+  const st=C.stocks.find(s=>s.t===tk);
+  if(!st) return form+`<div class="scroll"><div class="empty">${esc(tk)} isn't in this scan. It covers the S&amp;P 500 plus your watchlist, and skips stocks with no monthly options or no strike above today's price with a usable bid.</div></div>`;
+  const mine=callRows(st);
+  const rows=mine.map(r=>({...r,cost_basis:cost||null,above_cost:!cost||r.strike>=cost})).filter(r=>r.p_worthless>=S.minP&&(!S.cost||r.above_cost)&&(!S.earn||!r.earnings_before)&&(!S.live||r.live_quote!==false)).sort((a,b)=>b.ann-a.ann);
+  const p=mine[0].price, gap=cost?(cost-p)/cost:0;
+  const intro=`<p class="note"><b>${esc(tk)}</b> is at ${num(p)}${cost?`, your cost is ${num(cost)} (${gap>0?`price is ${pct(gap)} below your cost, so only far-out strikes avoid locking in a loss`:'price is above your cost'})`:''}. Expiry ${esc(mine[0].expiry)}, ${mine[0].dte} days. Chance kept = chance the stock stays below the strike, so you keep your shares and the premium. If called away = your gain or loss on 100 shares, premium included, if the stock ends above the strike.</p>`;
+  if(!rows.length&&S.cost&&cost&&mine.some(r=>r.strike<cost)) return form+intro+`<div class="scroll"><div class="empty">No strike at or above your cost (${num(cost)}) pays a premium worth taking this month. Highest strike with a bid: ${num(Math.max(...mine.map(r=>r.strike)))}. Unticking "Strike at or above my cost" shows lower strikes, but being called away there locks in a loss.</div></div>`;
+  return form+intro+`
+    ${table('calls',[
+      ['Stock',r=>r.ticker,r=>td(`<span class="tk">${esc(r.ticker)}</span>`)],
+      ['Expiry',r=>r.dte,r=>td(`${esc(r.expiry)} <span class="chip">${r.dte}d</span>`)],
+      ['Strike',r=>r.strike,r=>td(num(r.strike))],
+      ['Price',r=>r.price,r=>td(num(r.price))],
+      ['Your cost',null,r=>td(num(r.cost_basis))],
+      ['Premium',r=>r.premium,r=>td(num(r.premium)),'Per share, mid of bid and ask'],
+      ['Credit',r=>r.credit,r=>td(usd(r.credit)),'Cash you receive for one contract (100 shares)'],
+      ['If called away',r=>r.called,r=>td(r.called==null?'–':(r.called<0?'−':'+')+usd(Math.abs(r.called)),r.called<0?'red':''),'Your gain or loss on 100 shares, premium included, if the stock ends above the strike'],
+      ['Return',r=>r.ret,r=>td(pct(r.ret,2)),'Premium ÷ price for this one trade'],
+      ['Annualised',r=>r.ann,r=>td(pct(r.ann,0))],
+      ['Chance kept',r=>r.p_worthless,r=>td(pct(r.p_worthless,0)),'Model probability the stock stays below the strike, so you keep your shares and the premium'],
+      ['Delta',r=>r.delta,r=>td(num(r.delta))],
+      ['Resistance',null,r=>td(num(r.resistance))],
+      ['Ex-dividend',null,r=>td(esc(r.ex_div?String(r.ex_div).slice(0,10):'–'))],
+      ['Flags',null,r=>`<td style="text-align:left">${r.at_resistance?'<span class="chip good">at resistance</span>':''}${r.above_cost?'':'<span class="chip bad">below cost</span>'}${r.earnings_before?'<span class="chip bad">earnings</span>':''}</td>`]],
+      rows.map(r=>({...r,called:cost?(r.strike-cost)*100+r.credit:null})))}`;
+}
+
+function weekly(){
+  const stk=Object.fromEntries(D.stocks.map(s=>[s.ticker,s]));
+  const base=D.weekly.filter(r=>common(r)&&r.below_exp_move).map(r=>{const s=stk[r.ticker]||{};return {...r,
+    ann:r.ret!=null?r.ret*365/Math.max(r.dte,1):null, support:s.support??null, iv_vs_rv:s.rv20?r.iv/s.rv20:null}});
+  const csp=base.filter(r=>r.kind==='csp'&&r.capital<=S.wcash).sort(sorter());
+  const useSpreads=S.spreads||!csp.length;
+  const spr=base.filter(r=>r.kind==='spread'&&r.max_loss<=S.wloss).sort((a,b)=>(b.p_worthless-b.breakeven_win)-(a.p_worthless-a.breakeven_win)||b.credit-a.credit);
+  const exp=D.weekly[0]?.expiry;
+  const head=`<div class="ctl">${ctl('pf','Portfolio size (USD)',S.pf,1000)}${ctl('wcash','Cash free this week (USD)',S.wcash,500)}${ctl('wloss','Max loss per spread (USD)',S.wloss,50)}${ctl('minP','Min chance worthless',S.minP,0.01,0.5)}${ctl('minTA','Min TA score (of 7)',S.minTA,1)}
+    ${ck('trend','Uptrend only',S.trend)}${ck('earn','Skip earnings before expiry',S.earn)}${ck('live','Live bid/ask only',S.live)}${ck('spreads','Show spreads even if cash fits',S.spreads)}</div>
+    <p class="note"><span class="mode">${useSpreads?'Credit spreads':'Cash-secured puts'}</span> ${useSpreads?(csp.length?'You chose spreads.':'Your cash covers no qualifying put, so these are put credit spreads.'):'Your cash covers at least one qualifying put.'} Expiry ${esc(exp)}. Every strike sits below the expected move to Friday.</p>${kelvinNote()}`;
+  if(!useSpreads) return head+table('weekly-csp',PUT_COLS,csp)+putNotes;
+  return head+table('weekly-spread',[
+    ['Stock',r=>r.ticker,r=>td(tkCell(r))],
+    ['Sell / buy',r=>r.strike,r=>td(`${num(r.strike)} / ${num(r.long_strike)}`),'Strike you sell / strike you buy below it'],
+    ['Width',r=>r.width,r=>td(num(r.width))],
+    ['Credit',r=>r.credit,r=>td(usd(r.credit)),'Cash you receive per spread'],
+    ['Max loss',r=>r.max_loss,r=>td(usd(r.max_loss)),'(Width − credit) × 100'],
+    ['Return on risk',r=>r.ret_on_risk,r=>td(pct(r.ret_on_risk,0))],
+    ['Chance worthless',r=>r.p_worthless,r=>td(pct(r.p_worthless,0)),'Model probability the stock finishes above your sold strike'],
+    ['Break-even win rate',r=>r.breakeven_win,r=>td(pct(r.breakeven_win,0),r.breakeven_win>r.p_worthless?'red':''),'How often this spread must win just to break even'],
+    ['TA',r=>r.ta_score,taCell,'TA score out of 7'],
+    ['Flags',null,flagCell]],spr)
+    +'<p class="note">Break-even win rate in red means the spread needs to win more often than its chance of expiring worthless: the odds are against it.</p>';
+}
+
+function ta(){
+  const names=Object.keys(D.stocks[0]?.checks||{});
+  const rows=[...D.stocks].sort((a,b)=>b.ta_score-a.ta_score);
+  return `<p class="note">The 7 TA checks on the daily chart for every scanned stock. Dots, left to right: ${names.map((n,i)=>`${i+1} ${esc(n)}`).join(' · ')}. <button class="lnk" data-rules>What each rule means</button></p>`+
+   table('ta',[
+    ['Stock',s=>s.ticker,s=>td(tkCell(s))],
+    ['Score',s=>s.ta_score,taCell],
+    ['Checks',null,s=>`<td class="dots">${names.map(n=>`<i class="${s.checks[n]?'y':''}" title="${esc(n)}"></i>`).join('')}</td>`],
+    ['Price',s=>s.price,s=>td(num(s.price))],
+    ['Support',s=>s.support,s=>td(num(s.support))],
+    ['Resistance',s=>s.resistance,s=>td(num(s.resistance))],
+    ['10 / 21 / 50 EMA',null,s=>td(`${num(s.ema10,0)} / ${num(s.ema21,0)} / ${num(s.ema50,0)}`)],
+    ['200 SMA',s=>s.sma200,s=>td(num(s.sma200,0))],
+    ['StochRSI K',s=>s.stoch_k,s=>td(num(s.stoch_k,0))],
+    ['Candle',s=>s.candle||'',s=>`<td style="text-align:left">${esc(s.candle||'–')}</td>`],
+    ['Next earnings',s=>s.earnings?String(s.earnings).slice(0,10):null,s=>td(esc(s.earnings?String(s.earnings).slice(0,10):'–'))]],rows,200);
+}
+
+function render(){
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===S.tab));
+  if(!D) return;
+  $('#main').innerHTML=({monthly,calls,weekly,ta})[S.tab]()+`<details><summary>How this test version works</summary><p class="note">Scanned ${D.stocks.length} stocks: your Hyper Growth watchlist (minus TMI, ANT, INFQ; SQ swapped for XYZ) plus MSFT, JPM, V, KO, WMT, SPY, QQQ, IWM. The Covered calls tab already covers the S&P 500 plus your watchlist. The full version scans the S&P 500 and Nasdaq-100 for the monthly wheel and Cboe's weekly-options list for Friday trades, on a schedule. Your inputs are saved in this browser only.</p></details>`;
+}
+
+document.addEventListener('submit',e=>{if(e.target.id!=='ccf')return;e.preventDefault();S.ccT=$('#ccT').value.trim().toUpperCase();S.ccCost=Number($('#ccCost').value)||0;save();render()});
+document.addEventListener('input',e=>{const id=e.target.id;if(!(id in S)||id==='ccT'||id==='ccCost')return;S[id]=e.target.type==='checkbox'?e.target.checked:e.target.tagName==='SELECT'?e.target.value:e.target.value===''?null:Number(e.target.value);save();clearTimeout(window.__t);window.__t=setTimeout(()=>{const f=document.activeElement?.id;render();if(f&&f!==id)return;const el=document.getElementById(id);if(el&&el.type==='number'){el.focus();}},350)});
+document.addEventListener('click',e=>{const sb=e.target.closest('[data-sort]');if(sb){const [id,i]=sb.dataset.sort.split(':'),n=+i,k=SK[id];SK[id]=k&&k.i===n?{i:n,dir:-k.dir}:{i:n,dir:-1};save();render();return}});
+document.addEventListener('change',e=>{if(e.target.id==='sort'){delete SK.monthly;delete SK['weekly-csp'];save();render()}});
+document.addEventListener('click',e=>{if(e.target.closest('[data-rules]')){const d=$('#rules');d.showModal?d.showModal():d.setAttribute('open','')}if(e.target.id==='rules-x'||e.target.id==='rules'){$('#rules').close()}});
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.tab=b.dataset.t;save();render()});
+
+fetch('scan.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;weather();render()}).catch(()=>{$('#sub').textContent='Could not load scan.json.'});
+}
+</script>
+</body>
+</html>

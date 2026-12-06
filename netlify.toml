@@ -1,0 +1,8 @@
+[build]
+  publish = "dashboard"
+  command = ""
+
+[[headers]]
+  for = "/*.json"
+  [headers.values]
+    Cache-Control = "no-cache"
