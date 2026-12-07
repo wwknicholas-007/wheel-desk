@@ -1,9 +1,12 @@
-﻿name: Scan
+name: Scan
 
-# After every US market close: 22:15 UTC Mon-Fri = 6:15am Singapore time Tue-Sat.
+# Two runs every US trading day (GitHub cron is UTC, no daylight saving):
+#  - 14:45 UTC Mon-Fri = 10:45pm Singapore, ~15 min after the US open (Nov-Mar; 9:45pm SGT / 1h15 after open Mar-Nov)
+#  - 22:15 UTC Mon-Fri = 6:15am Singapore Tue-Sat, after the US close
 # "Run workflow" on the Actions tab refreshes it by hand.
 on:
   schedule:
+    - cron: "45 14 * * 1-5"
     - cron: "15 22 * * 1-5"
   workflow_dispatch:
 
