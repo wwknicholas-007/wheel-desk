@@ -323,7 +323,7 @@ function taResults(){
 function render(){
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===S.tab));
   if(!D) return;
-  $('#main').innerHTML=({monthly,calls,weekly,ta})[S.tab]()+`<details><summary>How this works</summary><p class="note">Scans ${D.stocks.length} stocks: the S&amp;P 500, your Hyper Growth watchlist (starred) and SPY, QQQ, IWM. It runs automatically after every US close (about 6:15am Singapore time, Tue–Sat). Prices are Yahoo's, about 15 minutes delayed. Weekly trades only show stocks that list options expiring this Friday. Your inputs are saved in this browser only.</p></details>`;
+  (render.into||$('#main')).innerHTML=({monthly,calls,weekly,ta})[S.tab]()+`<details><summary>How this works</summary><p class="note">Scans ${D.stocks.length} stocks: the S&amp;P 500, your Hyper Growth watchlist (starred) and SPY, QQQ, IWM. It runs automatically after every US close (about 6:15am Singapore time, Tue–Sat). Prices are Yahoo's, about 15 minutes delayed. Weekly trades only show stocks that list options expiring this Friday. Your inputs are saved in this browser only.</p></details>`;
 }
 
 // ticker + cost boxes: update only the results below them, so typing is never interrupted
@@ -332,7 +332,22 @@ document.addEventListener('input',e=>{const id=e.target.id;if(!LIVE[id])return;S
 document.addEventListener('click',e=>{const p=e.target.closest('[data-cc]');if(p){S.ccT=p.dataset.cc;save();render();$('#ccCost')?.focus();return}
   if(e.target.id==='ccClear'){S.ccT='';save();render();$('#ccT')?.focus()}
   if(e.target.id==='taClear'){S.taQ='';save();render();$('#taQ')?.focus()}});
-document.addEventListener('input',e=>{const id=e.target.id;if(!(id in S)||LIVE[id])return;S[id]=e.target.type==='checkbox'?e.target.checked:e.target.tagName==='SELECT'?e.target.value:e.target.value===''?null:Number(e.target.value);save();clearTimeout(window.__t);window.__t=setTimeout(()=>{const f=document.activeElement?.id;render();if(f&&f!==id)return;const el=document.getElementById(id);if(el&&el.type==='number'){el.focus();}},350)});
+// Redraw everything except the control panel you're typing in, so the box keeps focus and exactly what you typed.
+function renderKeepControls(){
+  const main=$('#main'), keep=main.querySelector('.ctl');
+  const tmp=document.createElement('div'); render.into=tmp; render(); render.into=null;
+  const fresh=tmp.querySelector('.ctl');
+  if(!keep||!fresh){main.replaceChildren(...tmp.childNodes);return}
+  [...main.childNodes].forEach(n=>{if(n!==keep)n.remove()});
+  let before=true;
+  [...tmp.childNodes].forEach(n=>{if(n===fresh){before=false;return} before?main.insertBefore(n,keep):main.appendChild(n)});
+}
+document.addEventListener('input',e=>{const id=e.target.id;if(!(id in S)||LIVE[id])return;
+  if(e.target.type==='checkbox'||e.target.tagName==='SELECT'){S[id]=e.target.type==='checkbox'?e.target.checked:e.target.value;save();render();return}
+  const v=e.target.value.trim(), n=Number(v);
+  if(v!==''&&!Number.isFinite(n)) return;            // half-typed like "." - wait for the next key
+  S[id]=v===''?null:n; save();
+  clearTimeout(window.__t); window.__t=setTimeout(renderKeepControls,300)});
 document.addEventListener('click',e=>{const sb=e.target.closest('[data-sort]');if(sb){const [id,i]=sb.dataset.sort.split(':'),n=+i,k=SK[id];SK[id]=k&&k.i===n?{i:n,dir:-k.dir}:{i:n,dir:-1};save();render();return}});
 document.addEventListener('change',e=>{if(e.target.id==='sort'){delete SK.monthly;delete SK['weekly-csp'];save();render()}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-rules]')){const d=$('#rules');d.showModal?d.showModal():d.setAttribute('open','')}if(e.target.id==='rules-x'||e.target.id==='rules'){$('#rules').close()}});
