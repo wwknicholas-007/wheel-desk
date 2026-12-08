@@ -1,13 +1,18 @@
 name: Scan
 
-# Two runs every US trading day (GitHub cron is UTC, no daylight saving):
-#  - 14:45 UTC Mon-Fri = 10:45pm Singapore, ~15 min after the US open (Nov-Mar; 9:45pm SGT / 1h15 after open Mar-Nov)
-#  - 22:15 UTC Mon-Fri = 6:15am Singapore Tue-Sat, after the US close
+# Runs every US trading day (GitHub cron is UTC, no daylight saving). GitHub can start
+# scheduled runs late or skip them when busy, so each slot has a backup run. A run that
+# comes back thin (option quotes blank) keeps the previous data instead of replacing it.
+#  US open  - 14:45 + 15:30 UTC = 10:45pm + 11:30pm Singapore (Nov-Mar; an hour earlier Mar-Nov)
+#  US close - 21:30, 22:15, 23:30 UTC = 5:30am, 6:15am, 7:30am Singapore, Tue-Sat
 # "Run workflow" on the Actions tab refreshes it by hand.
 on:
   schedule:
     - cron: "45 14 * * 1-5"
+    - cron: "30 15 * * 1-5"
+    - cron: "30 21 * * 1-5"
     - cron: "15 22 * * 1-5"
+    - cron: "30 23 * * 1-5"
   workflow_dispatch:
 
 permissions:
@@ -37,10 +42,14 @@ jobs:
         continue-on-error: true
         run: python scan_calls.py ../dashboard/calls.json
 
+      # The page reads these files straight from GitHub, so data commits skip Netlify
+      # ("[skip netlify]") and don't use up the free plan's deploy credits.
       - name: Save results
         run: |
           git config user.name "wheel-desk-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add dashboard/scan.json dashboard/calls.json
-          git commit -m "Scan $(date -u +%F)" || echo "No changes"
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Scan $(date -u '+%F %H:%M') UTC [skip netlify]"
+          git pull --rebase
           git push
