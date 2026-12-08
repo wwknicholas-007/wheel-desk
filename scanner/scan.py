@@ -107,6 +107,22 @@ def mid(row):
     lp = row.get("lastPrice", 0) or 0
     return lp, None, False
 
+def clean(o):
+    """Make data safe for browsers: NaN/Infinity (not valid JSON) become null, numpy types become plain numbers."""
+    if isinstance(o, dict): return {k: clean(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)): return [clean(v) for v in o]
+    if isinstance(o, (bool, np.bool_)): return bool(o)
+    if isinstance(o, (int, np.integer)): return int(o)
+    if isinstance(o, (float, np.floating)): return float(o) if math.isfinite(o) else None
+    if o is None or isinstance(o, str): return o
+    return str(o)
+
+
+def write_json(obj, path):
+    with open(path, "w") as f:
+        json.dump(clean(obj), f, separators=(",", ":"), allow_nan=False)
+
+
 def pick_expiry(exps, today, lo, hi):
     out = []
     for e in exps:
@@ -237,8 +253,15 @@ def main():
     out = dict(generated=dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"),
                data_note="Yahoo Finance, ~15 min delayed; weekend runs use Friday's closing quotes",
                weather=weather, stocks=stocks, monthly=monthly, weekly=weekly)
-    json.dump(out, open(OUT, "w"), separators=(",", ":"),
-              default=lambda o: None if (isinstance(o, float) and math.isnan(o)) else str(o))
+    # Guard: a run while Yahoo's option quotes are blank (e.g. a delayed run in the US overnight)
+    # returns far fewer contracts. Keep the previous, fuller scan instead of replacing it.
+    try:
+        prev = json.load(open(OUT))
+        if len(prev.get("monthly", [])) >= 300 and len(monthly) < 0.4 * len(prev["monthly"]):
+            print(f"thin scan ({len(monthly)} vs {len(prev['monthly'])} monthly rows) - keeping the previous file", file=sys.stderr)
+            return
+    except Exception: pass
+    write_json(out, OUT)
     print(f"stocks={len(stocks)} monthly={len(monthly)} weekly={len(weekly)} retried={len(failed)}", file=sys.stderr)
 
 

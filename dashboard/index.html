@@ -134,6 +134,7 @@ const store={get(k,d){try{const v=localStorage.getItem('wd.'+k);return v==null?d
 const S=Object.assign({tab:'monthly',cash:15650,wcash:15650,wloss:700,minP:0.70,minTA:4,trend:false,earn:true,sup:false,live:true,wl:false,cost:true,sort:'score',spreads:false,pf:null},store.get('state',{}));
 const save=()=>store.set('state',S);
 let D=null;
+const safeJSON=t=>JSON.parse(t.replace(/\bNaN\b|-?\bInfinity\b/g,'null'));   // tolerate a bad number in the data instead of failing the whole page
 
 const scoreCls=n=>n>=5?'hi':n>=4?'md':'lo';
 // portfolio rules: never risk more than 5% of capital on one trade, never put more than 20% of capital into one trade
@@ -214,7 +215,7 @@ function monthly(){
 let C=null, cLoading=false;
 function loadCalls(){
   if(C||cLoading) return; cLoading=true;
-  fetch('calls.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{C=d;if(S.tab==='calls')render()}).catch(()=>{C={stocks:[],failed:true};if(S.tab==='calls')render()});
+  fetch('calls.json',{cache:'no-store'}).then(r=>r.text()).then(safeJSON).then(d=>{C=d;if(S.tab==='calls')render()}).catch(()=>{C={stocks:[],failed:true};if(S.tab==='calls')render()});
 }
 function callRows(s){
   return s.rows.map(a=>({ticker:s.t,expiry:s.expiry,dte:s.dte,price:s.price,resistance:s.resistance,ex_div:s.ex_div,earnings_before:s.earnings_before,
@@ -316,7 +317,7 @@ document.addEventListener('change',e=>{if(e.target.id==='sort'){delete SK.monthl
 document.addEventListener('click',e=>{if(e.target.closest('[data-rules]')){const d=$('#rules');d.showModal?d.showModal():d.setAttribute('open','')}if(e.target.id==='rules-x'||e.target.id==='rules'){$('#rules').close()}});
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.tab=b.dataset.t;save();render()});
 
-fetch('scan.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{
+fetch('scan.json',{cache:'no-store'}).then(r=>r.text()).then(safeJSON).then(d=>{
   // rows carry only strike-level fields; join the stock-level ones (price, TA, support, watchlist) by ticker
   const stk=Object.fromEntries(d.stocks.map(s=>[s.ticker,s]));
   const join=r=>{const s=stk[r.ticker]||{};return Object.assign(r,{price:r.price??s.price,watchlist:s.watchlist,ta_score:s.ta_score,trend_up:s.trend_up,

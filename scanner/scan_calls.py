@@ -8,7 +8,7 @@ Research shortlist only.
 import csv, io, json, math, sys, time, urllib.request, datetime as dt
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import numpy as np, yfinance as yf
-from scan import ta_checklist, bs_call_stats, mid, pick_expiry, UNIVERSE
+from scan import ta_checklist, bs_call_stats, mid, pick_expiry, write_json, UNIVERSE
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "calls.json"
 SP500_CSV = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
@@ -86,9 +86,8 @@ def main():
         except Exception as e:
             print("skip", t, repr(e)[:100], file=sys.stderr)
     out.sort(key=lambda x: x["t"])
-    json.dump(dict(generated=dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"),
-                   cols=["strike", "premium", "p_kept", "delta", "iv", "oi", "live", "spread"], stocks=out),
-              open(OUT, "w"), separators=(",", ":"))
+    write_json(dict(generated=dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"),
+                    cols=["strike", "premium", "p_kept", "delta", "iv", "oi", "live", "spread"], stocks=out), OUT)
     print(f"stocks={len(out)} contracts={sum(len(s['rows']) for s in out)} retried={len(failed)}", file=sys.stderr)
 
 
