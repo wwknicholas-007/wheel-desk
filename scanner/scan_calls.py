@@ -86,6 +86,13 @@ def main():
         except Exception as e:
             print("skip", t, repr(e)[:100], file=sys.stderr)
     out.sort(key=lambda x: x["t"])
+    # Guard: a run while option quotes are blank (US overnight) returns far fewer stocks. Keep the fuller file.
+    try:
+        prev = json.load(open(OUT))
+        if len(prev.get("stocks", [])) >= 200 and len(out) < 0.6 * len(prev["stocks"]):
+            print(f"thin scan ({len(out)} vs {len(prev['stocks'])} stocks) - keeping the previous file", file=sys.stderr)
+            return
+    except Exception: pass
     write_json(dict(generated=dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"),
                     cols=["strike", "premium", "p_kept", "delta", "iv", "oi", "live", "spread"], stocks=out), OUT)
     print(f"stocks={len(out)} contracts={sum(len(s['rows']) for s in out)} retried={len(failed)}", file=sys.stderr)

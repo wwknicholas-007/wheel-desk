@@ -43,6 +43,10 @@ main{padding:18px max(4vw,16px) 40px;max-width:1400px}
 .ctl label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
 .ctl label.ck{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;min-height:44px}
 .ctl input[type=number],.ctl input[type=text],.ctl select{font:16px Geist,system-ui;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:9em}
+.picks{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}
+.pick{font:600 15px Geist,system-ui;min-height:40px;min-width:64px;padding:0 14px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);cursor:pointer}
+.pick:hover{border-color:var(--gold)}
+.ctl .go.clear{background:var(--chip);color:var(--ink)}
 .ctl .go{font:600 15px Geist,system-ui;min-height:44px;padding:0 18px;border:0;border-radius:8px;background:var(--gold);color:var(--navy,#14213D);cursor:pointer}
 .ctl input[type=checkbox]{width:20px;height:20px;accent-color:var(--gold)}
 .meter{margin:14px 0 6px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:14px}
@@ -222,22 +226,33 @@ function callRows(s){
     strike:a[0],premium:a[1],p_worthless:a[2],delta:a[3],iv:a[4],oi:a[5],live_quote:!!a[6],credit:Math.round(a[1]*100),
     ret:a[1]/s.price,ann:a[1]/s.price*365/s.dte,at_resistance:!!(s.resistance&&a[0]>=s.resistance)}));
 }
+// Ticker boxes search as you type: only the results area redraws, so the box keeps focus and what you typed.
+const tickBox=(id,label,val,ph)=>`<label for="${id}">${label}<input id="${id}" type="text" value="${esc(val)}" placeholder="${ph}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="search" style="text-transform:uppercase"></label>`;
+const matches=(list,q)=>{q=q.toUpperCase();return [...list.filter(t=>t.startsWith(q)),...list.filter(t=>!t.startsWith(q)&&t.includes(q))]};
+const chips=(list,attr)=>`<div class="picks">${list.map(t=>`<button type="button" class="pick" data-${attr}="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
+
 function calls(){
-  const tk=(S.ccT||'').toUpperCase(), cost=Number(S.ccCost)||0;
   if(!C){loadCalls();return `<div class="scroll"><div class="empty">Loading call options for the S&amp;P 500…</div></div>`}
-  const list=`<datalist id="cclist">${C.stocks.map(s=>`<option value="${esc(s.t)}">`).join('')}</datalist>`;
-  const form=list+`<form id="ccf" class="ctl"><label for="ccT">Stock<input id="ccT" type="text" list="cclist" placeholder="e.g. TSLA" autocomplete="off" value="${esc(tk)}" style="text-transform:uppercase"></label><label for="ccCost">Your cost per share (USD)<input id="ccCost" type="number" step="0.01" min="0" placeholder="e.g. 416.96" value="${cost||''}"></label><button type="submit" class="go">Find strikes</button>${ck('cost','Strike at or above my cost',S.cost)}${ck('earn','Skip earnings before expiry',S.earn)}${ck('live','Live bid/ask only',S.live)}${ctl('minP','Min chance worthless',S.minP,0.01,0.5)}</form>`;
-  if(C.failed) return form+`<div class="scroll"><div class="empty">Couldn't load the covered-call scan (calls.json).</div></div>`;
-  if(!tk) return form+`<p class="note">Type the stock you hold 100 shares of and what you paid per share, then press Find strikes. Covers ${C.stocks.length} stocks: the S&amp;P 500 plus your watchlist, each at its nearest monthly expiry (25–50 days).</p>`;
+  const cost=Number(S.ccCost)||0;
+  return `<form id="ccf" class="ctl" onsubmit="return false">${tickBox('ccT','Stock',(S.ccT||'').toUpperCase(),'Type a ticker, e.g. TSLA')}<label for="ccCost">Your cost per share (USD)<input id="ccCost" type="text" inputmode="decimal" placeholder="e.g. 416.96" value="${cost||''}" autocomplete="off"></label>${S.ccT?'<button type="button" class="go clear" id="ccClear">Clear</button>':''}${ck('cost','Strike at or above my cost',S.cost)}${ck('earn','Skip earnings before expiry',S.earn)}${ck('live','Live bid/ask only',S.live)}${ctl('minP','Min chance worthless',S.minP,0.01,0.5)}</form><div id="ccres">${callsResults()}</div>`;
+}
+function callsResults(){
+  const tk=(S.ccT||'').trim().toUpperCase(), cost=Number(S.ccCost)||0;
+  if(C.failed) return `<div class="scroll"><div class="empty">Couldn't load the covered-call scan (calls.json).</div></div>`;
+  const all=C.stocks.map(s=>s.t);
+  if(!tk) return `<p class="note">Start typing the stock you hold 100 shares of, then add what you paid per share. Covers ${C.stocks.length} stocks: the S&amp;P 500 plus your watchlist, each at its nearest monthly expiry (25–50 days).</p>`;
   const st=C.stocks.find(s=>s.t===tk);
-  if(!st) return form+`<div class="scroll"><div class="empty">${esc(tk)} isn't in this scan. It covers the S&amp;P 500 plus your watchlist, and skips stocks with no monthly options or no strike above today's price with a usable bid.</div></div>`;
+  if(!st){
+    const m=matches(all,tk).slice(0,18);
+    return m.length?`<p class="note">Tap a match:</p>${chips(m,'cc')}`:`<div class="scroll"><div class="empty">No stock starting with ${esc(tk)} in this scan. It covers the S&amp;P 500 plus your watchlist, and skips stocks with no monthly options or no strike above today's price with a usable bid.</div></div>`;
+  }
   const mine=callRows(st);
   const rows=mine.map(r=>({...r,cost_basis:cost||null,above_cost:!cost||r.strike>=cost})).filter(r=>r.p_worthless>=S.minP&&(!S.cost||r.above_cost)&&(!S.earn||!r.earnings_before)&&(!S.live||r.live_quote!==false)).sort((a,b)=>b.ann-a.ann);
   const p=mine[0].price, gap=cost?(cost-p)/cost:0;
-  const intro=`<p class="note"><b>${esc(tk)}</b> is at ${num(p)}${cost?`, your cost is ${num(cost)} (${gap>0?`price is ${pct(gap)} below your cost, so only far-out strikes avoid locking in a loss`:'price is above your cost'})`:''}. Expiry ${esc(mine[0].expiry)}, ${mine[0].dte} days. Chance kept = chance the stock stays below the strike, so you keep your shares and the premium. If called away = your gain or loss on 100 shares, premium included, if the stock ends above the strike.</p>`;
-  if(!rows.length&&S.cost&&cost&&mine.some(r=>r.strike<cost)) return form+intro+`<div class="scroll"><div class="empty">No strike at or above your cost (${num(cost)}) pays a premium worth taking this month. Highest strike with a bid: ${num(Math.max(...mine.map(r=>r.strike)))}. Unticking "Strike at or above my cost" shows lower strikes, but being called away there locks in a loss.</div></div>`;
-  return form+intro+`
-    ${table('calls',[
+  const when=new Date(C.generated).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  const intro=`<p class="note">Covered-call prices from ${esc(when)} your time. <b>${esc(tk)}</b> is at ${num(p)}${cost?`, your cost is ${num(cost)} (${gap>0?`price is ${pct(gap)} below your cost, so only far-out strikes avoid locking in a loss`:'price is above your cost'})`:', add your cost per share to see your gain or loss if called away'}. Expiry ${esc(mine[0].expiry)}, ${mine[0].dte} days. Chance kept = chance the stock stays below the strike, so you keep your shares and the premium. If called away = your gain or loss on 100 shares, premium included, if the stock ends above the strike.</p>`;
+  if(!rows.length&&S.cost&&cost&&mine.some(r=>r.strike<cost)) return intro+`<div class="scroll"><div class="empty">No strike at or above your cost (${num(cost)}) pays a premium worth taking this month. Highest strike with a bid: ${num(Math.max(...mine.map(r=>r.strike)))}. Unticking "Strike at or above my cost" shows lower strikes, but being called away there locks in a loss.</div></div>`;
+  return intro+table('calls',[
       ['Stock',r=>r.ticker,r=>td(`<span class="tk">${esc(r.ticker)}</span>`)],
       ['Expiry',r=>r.dte,r=>td(`${esc(r.expiry)} <span class="chip">${r.dte}d</span>`)],
       ['Strike',r=>r.strike,r=>td(num(r.strike))],
@@ -253,7 +268,7 @@ function calls(){
       ['Resistance',null,r=>td(num(r.resistance))],
       ['Ex-dividend',null,r=>td(esc(r.ex_div?String(r.ex_div).slice(0,10):'–'))],
       ['Flags',null,r=>`<td style="text-align:left">${r.at_resistance?'<span class="chip good">at resistance</span>':''}${r.above_cost?'':'<span class="chip bad">below cost</span>'}${r.earnings_before?'<span class="chip bad">earnings</span>':''}</td>`]],
-      rows.map(r=>({...r,called:cost?(r.strike-cost)*100+r.credit:null})))}`;
+      rows.map(r=>({...r,called:cost?(r.strike-cost)*100+r.credit:null})));
 }
 
 function weekly(){
@@ -281,13 +296,16 @@ function weekly(){
 }
 
 function ta(){
+  return `<form id="taf" class="ctl" onsubmit="return false">${tickBox('taQ','Look up a stock',(S.taQ||'').toUpperCase(),'Type a ticker, e.g. NVDA')}${S.taQ?'<button type="button" class="go clear" id="taClear">Show all</button>':''}${ck('wl','My watchlist only',S.wl)}</form><div id="tares">${taResults()}</div>`;
+}
+function taResults(){
   const names=Object.keys(D.stocks[0]?.checks||{});
-  const q=(S.taQ||'').toUpperCase();
+  const q=(S.taQ||'').trim().toUpperCase();
   let rows=[...D.stocks].filter(s=>!S.wl||s.watchlist).sort((a,b)=>b.ta_score-a.ta_score);
-  if(q) rows=D.stocks.filter(s=>s.ticker===q);
-  const form=`<datalist id="talist">${D.stocks.map(s=>`<option value="${esc(s.ticker)}">`).join('')}</datalist><form id="taf" class="ctl"><label for="taQ">Look up a stock<input id="taQ" type="text" list="talist" placeholder="e.g. NVDA" autocomplete="off" value="${esc(q)}" style="text-transform:uppercase"></label><button type="submit" class="go">Check</button>${q?'<button type="button" class="go" id="taClear" style="background:var(--chip);color:var(--ink)">Show all</button>':''}${ck('wl','My watchlist only',S.wl)}</form>`;
-  if(q&&!rows.length) return form+`<div class="scroll"><div class="empty">${esc(q)} isn't in the scan. It covers the S&amp;P 500, your watchlist and SPY, QQQ, IWM. To add a stock, tell Claude and it goes into the next daily scan.</div></div>`;
-  return form+`<p class="note">The 7 TA checks on the daily chart for every scanned stock. Dots, left to right: ${names.map((n,i)=>`${i+1} ${esc(n)}`).join(' · ')}. <button class="lnk" data-rules>What each rule means</button></p>`+
+  if(q){const exact=D.stocks.filter(s=>s.ticker===q);const ord=matches(D.stocks.map(s=>s.ticker),q);
+    rows=exact.length?exact:ord.map(t=>D.stocks.find(s=>s.ticker===t)).filter(s=>!S.wl||s.watchlist)}
+  if(q&&!rows.length) return `<div class="scroll"><div class="empty">No stock matching ${esc(q)} in the scan. It covers the S&amp;P 500, your watchlist and SPY, QQQ, IWM. To add a stock, tell Claude and it goes into the next daily scan.</div></div>`;
+  return `<p class="note">${q?`Stocks matching <b>${esc(q)}</b>. `:''}The 7 TA checks on the daily chart. Dots, left to right: ${names.map((n,i)=>`${i+1} ${esc(n)}`).join(' · ')}. <button class="lnk" data-rules>What each rule means</button></p>`+
    table('ta',[
     ['Stock',s=>s.ticker,s=>td(tkCell(s))],
     ['Score',s=>s.ta_score,taCell],
@@ -308,10 +326,13 @@ function render(){
   $('#main').innerHTML=({monthly,calls,weekly,ta})[S.tab]()+`<details><summary>How this works</summary><p class="note">Scans ${D.stocks.length} stocks: the S&amp;P 500, your Hyper Growth watchlist (starred) and SPY, QQQ, IWM. It runs automatically after every US close (about 6:15am Singapore time, Tue–Sat). Prices are Yahoo's, about 15 minutes delayed. Weekly trades only show stocks that list options expiring this Friday. Your inputs are saved in this browser only.</p></details>`;
 }
 
-document.addEventListener('submit',e=>{if(e.target.id!=='taf')return;e.preventDefault();S.taQ=$('#taQ').value.trim().toUpperCase();save();render()});
-document.addEventListener('click',e=>{if(e.target.id!=='taClear')return;S.taQ='';save();render()});
-document.addEventListener('submit',e=>{if(e.target.id!=='ccf')return;e.preventDefault();S.ccT=$('#ccT').value.trim().toUpperCase();S.ccCost=Number($('#ccCost').value)||0;save();render()});
-document.addEventListener('input',e=>{const id=e.target.id;if(!(id in S)||id==='ccT'||id==='ccCost')return;S[id]=e.target.type==='checkbox'?e.target.checked:e.target.tagName==='SELECT'?e.target.value:e.target.value===''?null:Number(e.target.value);save();clearTimeout(window.__t);window.__t=setTimeout(()=>{const f=document.activeElement?.id;render();if(f&&f!==id)return;const el=document.getElementById(id);if(el&&el.type==='number'){el.focus();}},350)});
+// ticker + cost boxes: update only the results below them, so typing is never interrupted
+const LIVE={ccT:()=>{$('#ccres').innerHTML=callsResults()},ccCost:()=>{$('#ccres').innerHTML=callsResults()},taQ:()=>{$('#tares').innerHTML=taResults()}};
+document.addEventListener('input',e=>{const id=e.target.id;if(!LIVE[id])return;S[id]=id==='ccCost'?e.target.value.replace(/[^0-9.]/g,''):e.target.value.trim().toUpperCase();save();LIVE[id]()});
+document.addEventListener('click',e=>{const p=e.target.closest('[data-cc]');if(p){S.ccT=p.dataset.cc;save();render();$('#ccCost')?.focus();return}
+  if(e.target.id==='ccClear'){S.ccT='';save();render();$('#ccT')?.focus()}
+  if(e.target.id==='taClear'){S.taQ='';save();render();$('#taQ')?.focus()}});
+document.addEventListener('input',e=>{const id=e.target.id;if(!(id in S)||LIVE[id])return;S[id]=e.target.type==='checkbox'?e.target.checked:e.target.tagName==='SELECT'?e.target.value:e.target.value===''?null:Number(e.target.value);save();clearTimeout(window.__t);window.__t=setTimeout(()=>{const f=document.activeElement?.id;render();if(f&&f!==id)return;const el=document.getElementById(id);if(el&&el.type==='number'){el.focus();}},350)});
 document.addEventListener('click',e=>{const sb=e.target.closest('[data-sort]');if(sb){const [id,i]=sb.dataset.sort.split(':'),n=+i,k=SK[id];SK[id]=k&&k.i===n?{i:n,dir:-k.dir}:{i:n,dir:-1};save();render();return}});
 document.addEventListener('change',e=>{if(e.target.id==='sort'){delete SK.monthly;delete SK['weekly-csp'];save();render()}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-rules]')){const d=$('#rules');d.showModal?d.showModal():d.setAttribute('open','')}if(e.target.id==='rules-x'||e.target.id==='rules'){$('#rules').close()}});
